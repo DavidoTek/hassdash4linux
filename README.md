@@ -4,7 +4,9 @@ Home Assistant in your Linux system tray (GNOME, KDE Plasma and other desktops
 with StatusNotifierItem support).
 
 - **Run** automations, scenes, scripts and buttons with one click
-- **Control** lights (on/off, brightness, color temperature, color) and outlets/switches
+- **Control** lights (on/off, brightness, color temperature, color), outlets/switches,
+  fans (on/off, speed, preset, oscillation) and thermostats (HVAC mode, target
+  temperature or range), in a window or right from a tray submenu
 - **See** live sensor values right in the menu (e.g. `Outside: 15.6 °C`)
 - **Receive** Home Assistant notifications on your desktop, including action buttons
 - **Small**: the tray process uses about 10 MB of memory and practically no CPU;
@@ -60,7 +62,10 @@ the same `programs.hassdash4linux` options. Without a module,
 2. Click **Log in with browser** and log in as usual (multi-factor authentication
    works). Alternatively, paste a long-lived access token.
 3. Add entries to the tray menu. Reorder them with the arrows; click an entry
-   to change its label.
+   to change its label. For devices you can also enable **Controls in the tray
+   menu**: the entry then becomes a submenu with quick controls (power,
+   brightness or speed steps, colors, HVAC mode, warmer/cooler) and "Open
+   controls…" for the full window.
 4. Enable **Start on login** in the preferences (main menu → Preferences).
 
 Clicking the tray icon opens the menu. Starting hassdash4linux again (e.g. from
@@ -105,6 +110,9 @@ your computer through hassdash4linux.
 - The configuration never contains service names: what a click does is derived
   from the entity type (automation → `automation.trigger`, scene →
   `scene.turn_on`, …). A tampered configuration cannot call other services.
+  Device controls use a fixed list of services. Their values are checked against
+  what the device reports: supported features, its own preset and mode lists, and
+  its temperature limits.
 - Everything Home Assistant sends (names, states, notifications) is shown as
   plain text; notification links only open when you click them, and only
   `http(s)` links.

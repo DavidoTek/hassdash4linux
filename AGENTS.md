@@ -17,20 +17,21 @@ never returned, while the always-running tray process stays around 10 MB.
 ```
 hassdash4linux (crates/hd-daemon)            hassdash4linux-ui (crates/hd-ui)
 always running, NO GTK                       GTK4 + libadwaita, started on demand,
-• tray: ksni (StatusNotifierItem/DBusMenu)   exits when its last window closes
-• one HA WebSocket session                   • main window: connect / entries /
-• desktop notifications (fd.o D-Bus)           pickers / preferences
-• mobile_app push channel                    • entity windows (light, switch)
+• tray: ksni (StatusNotifierItem/DBusMenu),  exits when its last window closes
+  optional device submenus (quick controls)  • main window: connect / entries /
+• one HA WebSocket session                     pickers / preferences
+• desktop notifications (fd.o D-Bus)         • entity windows (light, switch,
+• mobile_app push channel                      fan, climate)
 • D-Bus: net.davidotek.hassdash4linux.Daemon • own short-lived HA session
       └─ spawns hassdash4linux-ui --settings | --entity <id> [--no-tray-host]
 ```
 
 | Crate | Contents |
 |---|---|
-| `hd-core` | Config (`config.toml`), entry model and the **service allowlist** (`entry.rs`), keyring (`secrets.rs`, oo7), URL policy (`server.rs`), autostart for all install types, D-Bus interface names/proxy (`ipc.rs`), translations (`i18n.rs` + `build.rs`) |
+| `hd-core` | Config (`config.toml`), entry model and the **service allowlist** (`entry.rs` for actions, `control.rs` for device controls with capability parsing), keyring (`secrets.rs`, oo7), URL policy (`server.rs`), autostart for all install types, D-Bus interface names/proxy (`ipc.rs`), translations (`i18n.rs` + `build.rs`) |
 | `hd-ha` | Home Assistant client: TLS + pinning (`tls.rs`), REST without redirects (`http.rs`), OAuth+PKCE loopback login (`auth.rs`), WebSocket session actor (`ws.rs`), `subscribe_entities` decoder (`entities.rs`), state formatting (`format.rs`), mobile_app registration and encrypted webhooks (`mobile_app.rs`), `Connector` (`client.rs`) |
-| `hd-daemon` | Main loop (`app.rs`), tray menu (`tray.rs`), notifications (`notify.rs`), push payload parsing (`push.rs`), D-Bus service and logind (`dbus.rs`), embedded tray icons (`icons.rs`) |
-| `hd-ui` | Windows; `rt.rs` bridges GTK and tokio (`on_tokio`), `ui.rs` holds shared state |
+| `hd-daemon` | Main loop (`app.rs`), tray menu (`tray.rs`), device submenus (`quick.rs`), notifications (`notify.rs`), push payload parsing (`push.rs`), D-Bus service and logind (`dbus.rs`), embedded tray icons (`icons.rs`) |
+| `hd-ui` | Windows; `entity/` holds the device windows (`mod.rs`: window, throttling, service calls; `light.rs`, `fan.rs`, `climate.rs`: controls), `rt.rs` bridges GTK and tokio (`on_tokio`), `ui.rs` holds shared state |
 
 Data flow:
 - **Config**: only the UI writes `~/.config/hassdash4linux/config.toml`, atomically and with mode 0600. It then calls `ReloadConfig()` on the daemon.
@@ -81,7 +82,9 @@ For manual UI tests:
 ## Invariants — do not break these
 
 Security:
-1. **Services come from the allowlist only.** `hd_core::entry::action_service` (tray actions) and `entity_service_allowed` (entity windows) are the only places that decide which HA service is called. The config never contains service names, and `Entry` uses `deny_unknown_fields`.
+1. **Services come from the allowlist only.** `hd_core::entry::action_service` (tray actions) and `hd_core::control::service_call` (entity windows and tray submenus) are the only places that decide which HA service is called. The config never contains service names, and `Entry` uses `deny_unknown_fields`.
+   - Device changes are typed `Command`s. `service_call` fixes the service and payload keys and checks every value against the entity's current attributes: supported features, color modes, `preset_modes`/`hvac_modes` lists, and min/max temperature. HVAC modes must also be in the fixed `HVAC_MODES` list.
+   - Add new domains or commands there, with unit tests, and extend the live test.
 2. **No remote code execution.** Notifications never run commands. `command_*` and other special messages are ignored (`push.rs`).
 3. **HA content is untrusted plain text.**
    - Use `set_text`/`set_title` with `use_markup(false)`, never markup.
@@ -140,6 +143,9 @@ Resources:
 ## Behaviour worth knowing
 
 - **Expired or revoked login**: the daemon stops reconnecting and shows a red tray state. The main page then offers "Log in again", which opens the connection screen with the address pre-filled; entries and the device ID are kept.
+- **Device submenus** (`tray_controls = true` on an entity entry, the "Controls in the tray menu" switch in the entry dialog): DBusMenu has no sliders, so values are fixed steps (brightness 10/25/50/75/100 %, fan speeds from `percentage_step`, temperature ±1 step). The daemon rebuilds the submenu from the entity state and checks a click against the entry and the *current* attributes again. While the entity is unavailable or the daemon is disconnected, the entry falls back to a plain item that opens the window.
+- **Climate temperatures** are shown in the instance's unit (`get_config` → `unit_system.temperature`, fetched only when a climate entry exists). Windows send temperature changes after a 700 ms pause, not on every click.
+- **Fans**: presets are only offered when `supported_features` contains PRESET_MODE. Some entities, such as HA's demo fans, list `preset_modes` without it, and HA refuses `set_preset_mode` for them.
 - **Companion device deleted in HA**: HA answers the push-channel subscription with `not_found` (webhooks return an empty 200 until HA restarts, or 410). The daemon then drops the registration and shows a hint. "Register again" in the preferences re-registers with the same device ID.
 - **Config writes**: the daemon never writes the config. Anything it learns at runtime, such as a deleted registration, is only reflected in the tray.
 
@@ -149,6 +155,6 @@ Resources:
 - **Dependency versions**: some dependencies are a minor version behind on purpose (gtk4-rs 0.10, libadwaita-rs 0.8, reqwest 0.12, oo7 0.5). Upgrade deliberately and re-run the live test.
 - **No CI yet**: a workflow should run `nix flake check`, `cargo deny check` and the Flatpak build, with actions pinned by commit SHA.
 - **Flathub metadata**: the metainfo needs screenshots before submission.
-- **Untested**: the AppImage and Flatpak have only been tested on x86_64 with GNOME. KDE Plasma still needs a manual check: left click should open the menu (`MENU_ON_ACTIVATE`).
+- **Untested**: the AppImage and Flatpak have only been tested on x86_64 with GNOME. KDE Plasma still needs a manual check: left click should open the menu (`MENU_ON_ACTIVATE`), and device submenus (radio and checkmark items, nested "Color" submenu) should render.
 - **Device name**: the companion device name can't be changed after registration from the UI. Changing it means disconnecting and reconnecting.
-- **Not implemented**: sending desktop sensors (battery, active app …) to Home Assistant, more entity domains (cover, climate, media player), and internal/external URL failover.
+- **Not implemented**: sending desktop sensors (battery, active app …) to Home Assistant, more entity domains (cover, media player, input_boolean), fan direction and climate fan/preset/swing modes, and internal/external URL failover.
