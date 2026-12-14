@@ -6,3 +6,6 @@
 /build-aux/flatpak/repo
 *.AppImage
 /build-aux/flatpak/.flatpak-builder
+
+# Flatpak signing keys never belong in the repository
+flatpak-signing.*.asc

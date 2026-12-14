@@ -129,6 +129,10 @@ nix build .#appimage     # the AppImage
 
 Without Nix you need Rust ≥ 1.88, GTK ≥ 4.14 and libadwaita ≥ 1.5 development files.
 
+Architecture, design decisions, the security model and the roadmap are in
+[docs/plan/](docs/plan/README.md); contributors and coding agents start with
+[AGENTS.md](AGENTS.md).
+
 ### Building the Flatpak
 
 ```sh

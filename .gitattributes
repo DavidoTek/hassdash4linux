@@ -1,0 +1,4 @@
+# artifact-plan: keep both sides' additions to these append-mostly lists when merging
+CHANGELOG.md merge=union
+docs/plan/features/README.md merge=union
+docs/plan/decisions/README.md merge=union
