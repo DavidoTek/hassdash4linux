@@ -5,6 +5,7 @@
 
 pub mod autostart;
 pub mod config;
+pub mod control;
 pub mod entry;
 pub mod i18n;
 pub mod ipc;

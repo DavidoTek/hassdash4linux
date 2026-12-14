@@ -84,7 +84,7 @@ pub fn page(ui: &Rc<Ui>) -> adw::NavigationPage {
             Some(PickerKind::Script),
         ),
         (
-            tr("Light or outlet"),
+            tr("Light, switch, fan or climate"),
             "display-brightness-symbolic",
             Some(PickerKind::Entity),
         ),
@@ -199,6 +199,8 @@ fn icon_for(entry: &Entry) -> &'static str {
         (_, "button" | "input_button") => "input-mouse-symbolic",
         (_, "light") => "display-brightness-symbolic",
         (_, "switch") => "system-shutdown-symbolic",
+        (_, "fan") => "weather-windy-symbolic",
+        (_, "climate") => "weather-few-clouds-symbolic",
         (_, "binary_sensor") => "checkbox-checked-symbolic",
         _ => "power-profile-balanced-symbolic",
     }
@@ -245,7 +247,15 @@ pub fn refresh() {
             EntryKind::Separator => row.set_title(tr("Separator")),
             _ => {
                 row.set_title(name.as_deref().unwrap_or(&e.entity_id));
-                row.set_subtitle(&e.entity_id);
+                if e.has_tray_controls() {
+                    row.set_subtitle(&format!(
+                        "{} · {}",
+                        e.entity_id,
+                        tr("Controls in the tray menu")
+                    ));
+                } else {
+                    row.set_subtitle(&e.entity_id);
+                }
                 row.set_activatable(true);
                 row.connect_activated(move |_| edit(i));
             }
@@ -361,7 +371,8 @@ fn execute(i: usize) {
     }
 }
 
-/// Dialog to change an entry's label (and, for automations, whether conditions are skipped).
+/// Dialog to change an entry's label (and, for automations, whether conditions
+/// are skipped; for devices, whether the tray shows quick controls).
 fn edit(i: usize) {
     let ui = crate::ui::get();
     let Some(entry) = ui.config.borrow().entries.get(i).cloned() else {
@@ -401,6 +412,17 @@ fn edit(i: usize) {
     if entry.domain() == "automation" {
         list.append(&skip);
     }
+    let tray_controls = adw::SwitchRow::builder()
+        .title(tr("Controls in the tray menu"))
+        .subtitle(tr(
+            "Show a submenu with quick controls instead of opening the window",
+        ))
+        .active(entry.has_tray_controls())
+        .build();
+    let is_device = entry.kind == EntryKind::Entity;
+    if is_device {
+        list.append(&tray_controls);
+    }
     dialog.set_extra_child(Some(&list));
     dialog.add_responses(&[("cancel", tr("Cancel")), ("save", tr("Save"))]);
     dialog.set_response_appearance("save", adw::ResponseAppearance::Suggested);
@@ -419,6 +441,9 @@ fn edit(i: usize) {
                     .then(|| hd_core::truncate_chars(&text, hd_core::entry::MAX_LABEL_CHARS));
                 if is_automation {
                     e.skip_condition = (!skip.is_active()).then_some(false);
+                }
+                if is_device {
+                    e.tray_controls = tray_controls.is_active().then_some(true);
                 }
             }
         });

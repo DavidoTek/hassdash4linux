@@ -18,7 +18,7 @@
     </p>
     <ul>
       <li>Run automations, scenes, scripts and buttons with one click</li>
-      <li>Control lights (brightness, color temperature, color) and outlets</li>
+      <li>Control lights, outlets, fans and thermostats, in a window or from a tray submenu</li>
       <li>See live sensor values, such as temperatures, right in the menu</li>
       <li>Receive Home Assistant notifications on your desktop, including action buttons</li>
     </ul>

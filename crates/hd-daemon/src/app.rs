@@ -12,7 +12,8 @@ use tokio::task::JoinHandle;
 use zeroize::Zeroizing;
 
 use hd_core::config::Config;
-use hd_core::entry::{Entry, EntryKind, action_service};
+use hd_core::control::{self, Command};
+use hd_core::entry::{Entry, EntryKind, ServiceCall, action_service, domain_of};
 use hd_core::i18n::{tr, trf};
 use hd_core::secrets::SecretStore;
 use hd_ha::mobile_app::Registration;
@@ -37,6 +38,12 @@ pub enum Control {
     Activate {
         index: usize,
         entry: Entry,
+    },
+    /// A quick control in a device submenu was clicked.
+    Quick {
+        index: usize,
+        entry: Entry,
+        command: Command,
     },
     NotificationAction {
         id: u32,
@@ -63,6 +70,7 @@ enum SessionEvent {
     Connected {
         session: Session,
         precision: HashMap<String, usize>,
+        temp_unit: Option<String>,
     },
     Entities(Value),
     Push(Value),
@@ -95,6 +103,8 @@ struct App {
     session: Option<Session>,
     cache: EntityCache,
     precision: HashMap<String, usize>,
+    /// Temperature unit of the instance (only fetched for climate entries).
+    temp_unit: Option<String>,
     task: Option<JoinHandle<()>>,
     events: Option<mpsc::Receiver<SessionEvent>>,
     companion_note: Option<&'static str>,
@@ -177,6 +187,7 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
         session: None,
         cache: EntityCache::new(),
         precision: HashMap::new(),
+        temp_unit: None,
         task: None,
         events: None,
         companion_note: None,
@@ -357,6 +368,11 @@ impl App {
             Control::ShowSettings => spawn_ui(&["--settings"]),
             Control::Quit => {}
             Control::Activate { index, entry } => self.activate(index, &entry),
+            Control::Quick {
+                index,
+                entry,
+                command,
+            } => self.quick(index, &entry, &command),
             Control::ActionFailed { name, error } => {
                 if self.config.preferences.notify_on_failure
                     && let Some(n) = &mut self.notifier
@@ -411,52 +427,80 @@ impl App {
             .unwrap_or_else(|| e.entity_id.clone())
     }
 
+    /// The configured entry at `index`, if it is still the one the menu
+    /// showed. The menu may be older than the config (after `ReloadConfig`);
+    /// never act on an entry other than the one the user clicked.
+    fn current_entry(&self, index: usize, shown: &Entry) -> Option<Entry> {
+        let entry = self.config.entries.get(index)?;
+        if entry != shown {
+            tracing::info!("ignoring a click on an outdated tray menu");
+            return None;
+        }
+        Some(entry.clone())
+    }
+
     fn activate(&mut self, index: usize, shown: &Entry) {
-        // The menu may be older than the config (after `ReloadConfig`); never
-        // run an entry other than the one the user clicked.
-        let Some(entry) = self.config.entries.get(index).cloned() else {
+        let Some(entry) = self.current_entry(index, shown) else {
             return;
         };
-        if entry != *shown {
-            tracing::info!("ignoring a click on an outdated tray menu");
-            return;
-        }
         match entry.kind {
             EntryKind::Action => {
-                let Some(call) = action_service(&entry) else {
-                    return;
-                };
-                let name = self.display_name(index);
-                let tx = self.tx.clone();
-                let Some(session) = self.session.clone() else {
-                    let _ = tx.send(Control::ActionFailed {
-                        name,
-                        error: tr("Not connected to Home Assistant.").into(),
-                    });
-                    return;
-                };
-                tracing::info!(
-                    "running {}.{} on {}",
-                    call.domain,
-                    call.service,
-                    call.entity_id
-                );
-                tokio::spawn(async move {
-                    if let Err(e) = session
-                        .call_service(call.domain, call.service, &call.entity_id, call.data)
-                        .await
-                    {
-                        tracing::warn!("{} failed: {e}", call.entity_id);
-                        let _ = tx.send(Control::ActionFailed {
-                            name,
-                            error: e.to_string(),
-                        });
-                    }
-                });
+                if let Some(call) = action_service(&entry) {
+                    self.call_service(index, call);
+                }
             }
             EntryKind::Entity => spawn_ui(&["--entity", &entry.entity_id]),
             EntryKind::Sensor | EntryKind::Separator => {}
         }
+    }
+
+    fn quick(&mut self, index: usize, shown: &Entry, command: &Command) {
+        let Some(entry) = self.current_entry(index, shown) else {
+            return;
+        };
+        if !entry.has_tray_controls() {
+            return;
+        }
+        // Check the command against the entity's current capabilities.
+        let call = self
+            .cache
+            .get(&entry.entity_id)
+            .and_then(|st| control::service_call(&entry.entity_id, command, &st.attributes));
+        match call {
+            Some(call) => self.call_service(index, call),
+            None => tracing::warn!("refusing {command:?} for {}", entry.entity_id),
+        }
+    }
+
+    /// Call a service for the entry at `index`; report failures.
+    fn call_service(&self, index: usize, call: ServiceCall) {
+        let name = self.display_name(index);
+        let tx = self.tx.clone();
+        let Some(session) = self.session.clone() else {
+            let _ = tx.send(Control::ActionFailed {
+                name,
+                error: tr("Not connected to Home Assistant.").into(),
+            });
+            return;
+        };
+        tracing::info!(
+            "running {}.{} on {}",
+            call.domain,
+            call.service,
+            call.entity_id
+        );
+        tokio::spawn(async move {
+            if let Err(e) = session
+                .call_service(call.domain, call.service, &call.entity_id, call.data)
+                .await
+            {
+                tracing::warn!("{} failed: {e}", call.entity_id);
+                let _ = tx.send(Control::ActionFailed {
+                    name,
+                    error: e.to_string(),
+                });
+            }
+        });
     }
 
     fn notification_action(&mut self, id: u32, action: &str) {
@@ -525,10 +569,15 @@ impl App {
                     self.status = Status::Connecting;
                 }
             }
-            SessionEvent::Connected { session, precision } => {
+            SessionEvent::Connected {
+                session,
+                precision,
+                temp_unit,
+            } => {
                 tracing::info!("connected to Home Assistant {}", session.ha_version());
                 self.session = Some(session);
                 self.precision = precision;
+                self.temp_unit = temp_unit;
                 self.status = Status::Connected;
             }
             SessionEvent::Entities(v) => {
@@ -597,15 +646,33 @@ impl App {
                 }
                 EntryKind::Entity => {
                     let name = self.display_name(i);
-                    let label = match st {
-                        Some(s) if connected => format!("{name} — {}", format::entity_state(s)),
-                        _ => name,
+                    let unit = self.temp_unit.as_deref();
+                    let (label, st) = match st {
+                        Some(s) if connected => (
+                            format!("{name} — {}", format::entity_state(s, unit)),
+                            Some(s),
+                        ),
+                        _ => (name, None),
                     };
-                    lines.push(MenuLine::Item {
-                        index: i,
-                        entry: e.clone(),
-                        label,
-                        enabled: connected,
+                    // Quick controls need a known, available state; otherwise
+                    // the entry opens the window as usual.
+                    let items = st
+                        .filter(|s| e.has_tray_controls() && !s.is_unavailable())
+                        .map(|s| crate::quick::items(s, unit))
+                        .filter(|items| !items.is_empty());
+                    lines.push(match items {
+                        Some(items) => MenuLine::Controls {
+                            index: i,
+                            entry: e.clone(),
+                            label,
+                            items,
+                        },
+                        None => MenuLine::Item {
+                            index: i,
+                            entry: e.clone(),
+                            label,
+                            enabled: connected,
+                        },
                     });
                 }
                 EntryKind::Sensor => {
@@ -744,6 +811,11 @@ async fn connection_task(
                     }
                 };
                 let precision = load_precision(&session, &ids).await;
+                let temp_unit = if ids.iter().any(|i| domain_of(i) == "climate") {
+                    session.temperature_unit().await
+                } else {
+                    None
+                };
                 let mut push = match &webhook {
                     None => None,
                     Some(w) => match session
@@ -765,6 +837,7 @@ async fn connection_task(
                     .send(SessionEvent::Connected {
                         session: session.clone(),
                         precision,
+                        temp_unit,
                     })
                     .await
                     .is_err()

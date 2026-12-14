@@ -297,6 +297,19 @@ impl Session {
         self.call(json!({"type": "get_config"})).await
     }
 
+    /// The temperature unit of the Home Assistant instance (e.g. `°C`), as
+    /// plain text. Climate entities report temperatures in this unit.
+    pub async fn temperature_unit(&self) -> Option<String> {
+        let config = self.get_config().await.ok()?;
+        let unit = config
+            .get("unit_system")?
+            .get("temperature")?
+            .as_str()?
+            .trim();
+        (!unit.is_empty() && unit.chars().count() <= 8 && !unit.chars().any(char::is_control))
+            .then(|| unit.to_owned())
+    }
+
     pub async fn get_states(&self) -> Result<Vec<crate::EntityState>, HaError> {
         let v = self.call(json!({"type": "get_states"})).await?;
         Ok(v.as_array()
