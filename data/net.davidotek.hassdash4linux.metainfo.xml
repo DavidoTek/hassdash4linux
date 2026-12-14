@@ -46,6 +46,19 @@
   <content_rating type="oars-1.1"/>
   <translation type="gettext">hassdash4linux</translation>
   <releases>
+    <release version="0.2.0" date="2026-12-14">
+      <description>
+        <p>Fan and climate controls, tray quick controls and aarch64 AppImages.</p>
+        <ul>
+          <li>Fan control window with power, speed, preset and oscillation.</li>
+          <li>Climate control window with HVAC mode and target temperature or range.</li>
+          <li>Optional quick controls in the tray menu for lights, switches, fans and thermostats.</li>
+          <li>AppImages for x86_64 and aarch64 are attached to every GitHub release.</li>
+          <li>The "no system tray" hint no longer appears after a screen lock on GNOME.</li>
+          <li>Error messages are always shown as plain text.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.1.0" date="2026-11-01">
       <description>
         <p>First release.</p>
