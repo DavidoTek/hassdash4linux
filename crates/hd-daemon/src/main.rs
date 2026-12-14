@@ -11,6 +11,7 @@ mod dbus;
 mod icons;
 mod notify;
 mod push;
+mod quick;
 mod tray;
 
 use std::io::IsTerminal;

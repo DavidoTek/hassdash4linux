@@ -78,19 +78,104 @@ pub fn brightness_percent(st: &EntityState) -> Option<u8> {
         .map(|b| ((b / 255.0) * 100.0).round().clamp(0.0, 100.0) as u8)
 }
 
-/// Short state of a light or switch, e.g. `On · 60 %`.
-pub fn entity_state(st: &EntityState) -> String {
+/// Speed of a fan in percent (0–100).
+pub fn fan_percent(st: &EntityState) -> Option<u8> {
+    st.attr_f64("percentage")
+        .map(|p| p.round().clamp(0.0, 100.0) as u8)
+}
+
+/// A temperature with one decimal if needed, e.g. `21.5 °C`. Without a known
+/// unit only `°` is shown.
+pub fn temperature(value: f64, unit: Option<&str>) -> String {
+    let decimals = if (value * 10.0).round() % 10.0 == 0.0 {
+        0
+    } else {
+        1
+    };
+    let n = number(value, Some(decimals));
+    match unit {
+        Some(u) => with_unit(&n, Some(u)),
+        None => format!("{n}°"),
+    }
+}
+
+/// The translated name of an HVAC mode.
+pub fn hvac_mode_label(mode: &str) -> String {
+    match mode {
+        "off" => tr("Off"),
+        "heat" => tr("Heat"),
+        "cool" => tr("Cool"),
+        "heat_cool" => tr("Heat/Cool"),
+        "auto" => tr("Auto"),
+        "dry" => tr("Dry"),
+        "fan_only" => tr("Fan only"),
+        other => return hd_core::truncate_chars(other, 40),
+    }
+    .to_owned()
+}
+
+/// The translated name of what a climate device is doing (`hvac_action`).
+pub fn hvac_action_label(action: &str) -> String {
+    match action {
+        "off" => tr("Off"),
+        "heating" => tr("Heating"),
+        "cooling" => tr("Cooling"),
+        "drying" => tr("Drying"),
+        "idle" => tr("Idle"),
+        "fan" => tr("Fan running"),
+        "preheating" => tr("Preheating"),
+        "defrosting" => tr("Defrosting"),
+        other => return hd_core::truncate_chars(other, 40),
+    }
+    .to_owned()
+}
+
+/// The target of a climate device: `22 °C` or `20–24 °C`.
+pub fn climate_target(st: &EntityState, unit: Option<&str>) -> Option<String> {
+    match (
+        st.attr_f64("target_temp_low"),
+        st.attr_f64("target_temp_high"),
+    ) {
+        (Some(low), Some(high)) => Some(format!(
+            "{}–{}",
+            number(low, Some(if low.fract() == 0.0 { 0 } else { 1 })),
+            temperature(high, unit)
+        )),
+        _ => st.attr_f64("temperature").map(|t| temperature(t, unit)),
+    }
+}
+
+/// Short state of a device, e.g. `On · 60 %` or `Heat · 21 °C → 22 °C`.
+/// `temp_unit` is the instance's temperature unit (for climate devices).
+pub fn entity_state(st: &EntityState, temp_unit: Option<&str>) -> String {
     if st.is_unavailable() {
         return tr("Unavailable").to_owned();
     }
-    match (st.state.as_str(), st.domain()) {
-        ("on", "light") => match brightness_percent(st) {
+    let percent = match st.domain() {
+        "light" => brightness_percent(st),
+        "fan" => fan_percent(st),
+        "climate" => return climate_state(st, temp_unit),
+        _ => None,
+    };
+    match st.state.as_str() {
+        "on" => match percent {
             Some(p) => format!("{} · {}", tr("On"), with_unit(&p.to_string(), Some("%"))),
             None => tr("On").to_owned(),
         },
-        ("on", _) => tr("On").to_owned(),
-        ("off", _) => tr("Off").to_owned(),
-        (other, _) => hd_core::truncate_chars(other, 40),
+        "off" => tr("Off").to_owned(),
+        other => hd_core::truncate_chars(other, 40),
+    }
+}
+
+fn climate_state(st: &EntityState, unit: Option<&str>) -> String {
+    let mode = hvac_mode_label(&st.state);
+    let current = st
+        .attr_f64("current_temperature")
+        .map(|t| temperature(t, unit));
+    match (current, climate_target(st, unit)) {
+        (Some(c), Some(t)) => format!("{mode} · {c} → {t}"),
+        (Some(v), None) | (None, Some(v)) => format!("{mode} · {v}"),
+        (None, None) => mode,
     }
 }
 
@@ -130,7 +215,35 @@ mod tests {
     fn lights() {
         let l = st("light.k", "on", json!({"brightness": 153}));
         assert_eq!(brightness_percent(&l), Some(60));
-        assert!(entity_state(&l).starts_with(tr("On")));
-        assert_eq!(entity_state(&st("switch.s", "off", json!({}))), tr("Off"));
+        assert!(entity_state(&l, None).starts_with(tr("On")));
+        assert_eq!(
+            entity_state(&st("switch.s", "off", json!({})), None),
+            tr("Off")
+        );
+    }
+
+    #[test]
+    fn fans_and_climate() {
+        let f = st("fan.f", "on", json!({"percentage": 66.7}));
+        assert_eq!(fan_percent(&f), Some(67));
+        assert!(
+            entity_state(&f, None).ends_with("67%") || entity_state(&f, None).ends_with("67 %")
+        );
+        let c = st(
+            "climate.c",
+            "heat",
+            json!({"current_temperature": 20, "temperature": 21.5}),
+        );
+        let s = entity_state(&c, Some("°C"));
+        assert!(s.starts_with(tr("Heat")), "{s}");
+        assert!(s.contains("20 °C → 21") && s.ends_with("5 °C"), "{s}");
+        let r = st(
+            "climate.r",
+            "heat_cool",
+            json!({"target_temp_low": 20, "target_temp_high": 24.5}),
+        );
+        assert!(climate_target(&r, None).unwrap().starts_with("20–24"));
+        assert_eq!(temperature(21.0, None), "21°");
+        assert_eq!(hvac_mode_label("warp_drive"), "warp_drive");
     }
 }

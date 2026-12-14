@@ -105,7 +105,7 @@ pub fn handle_args(args: &[String]) {
             if allowed {
                 crate::entity::open(&ui, &id);
             } else {
-                tracing::warn!("refusing to open {id:?}: not a configured light or outlet entry");
+                tracing::warn!("refusing to open {id:?}: not a configured device entry");
                 crate::window::present(&ui);
             }
         }

@@ -17,8 +17,8 @@ msgstr "Automatisierung hinzufügen"
 msgid "Add automations, scenes, lights or sensors below."
 msgstr "Fügen Sie unten Automatisierungen, Szenen, Lichter oder Sensoren hinzu."
 
-msgid "Add light or outlet"
-msgstr "Licht oder Steckdose hinzufügen"
+msgid "Add device"
+msgstr "Gerät hinzufügen"
 
 msgid "Add scene"
 msgstr "Szene hinzufügen"
@@ -43,6 +43,9 @@ msgstr "Auch die Einträge des Tray-Menüs entfernen"
 
 msgid "Alternative: access token"
 msgstr "Alternative: Zugriffstoken"
+
+msgid "Auto"
+msgstr "Automatisch"
 
 msgid "Automation"
 msgstr "Automatisierung"
@@ -70,6 +73,9 @@ msgstr "Die Anmeldedaten können nicht aus dem Schlüsselbund gelesen werden."
 
 msgid "Clear"
 msgstr "Frei"
+
+msgid "Climate"
+msgstr "Klima"
 
 msgid "Close hassdash4linux"
 msgstr "hassdash4linux beenden"
@@ -119,6 +125,24 @@ msgstr "Verbindung"
 msgid "Connection lost. Reconnecting…"
 msgstr "Verbindung unterbrochen. Neuer Versuch …"
 
+msgid "Controls in the tray menu"
+msgstr "Steuerung im Tray-Menü"
+
+msgid "Cool"
+msgstr "Kühlen"
+
+msgid "Cool to"
+msgstr "Kühlen ab"
+
+msgid "Cool white"
+msgstr "Kaltweiß"
+
+msgid "Cooler: {temperature}"
+msgstr "Kühler: {temperature}"
+
+msgid "Cooling"
+msgstr "Kühlt"
+
 msgid "Could not connect"
 msgstr "Verbindung fehlgeschlagen"
 
@@ -134,8 +158,17 @@ msgstr "{name} konnte nicht ausgeführt werden"
 msgid "Create a long-lived access token in Home Assistant under Profile → Security."
 msgstr "Erstellen Sie in Home Assistant unter Profil → Sicherheit ein langlebiges Zugriffstoken."
 
+msgid "Current temperature"
+msgstr "Aktuelle Temperatur"
+
+msgid "Current: {temperature}"
+msgstr "Aktuell: {temperature}"
+
 msgid "Cyan"
 msgstr "Cyan"
+
+msgid "Defrosting"
+msgstr "Taut ab"
 
 msgid "Detected"
 msgstr "Erkannt"
@@ -170,6 +203,9 @@ msgstr "Erledigt."
 msgid "Dry"
 msgstr "Trocken"
 
+msgid "Drying"
+msgstr "Entfeuchtet"
+
 msgid "Edit entry"
 msgstr "Eintrag bearbeiten"
 
@@ -179,6 +215,15 @@ msgstr "Geben Sie die Adresse Ihres Home-Assistant-Servers ein und melden Sie si
 msgid "Entry removed"
 msgstr "Eintrag entfernt"
 
+msgid "Fan"
+msgstr "Ventilator"
+
+msgid "Fan running"
+msgstr "Lüftet"
+
+msgid "Fan only"
+msgstr "Nur Lüfter"
+
 msgid "General"
 msgstr "Allgemein"
 
@@ -187,6 +232,18 @@ msgstr "Grün"
 
 msgid "hassdash4linux logs out and deletes the login data from the keyring."
 msgstr "hassdash4linux meldet sich ab und löscht die Anmeldedaten aus dem Schlüsselbund."
+
+msgid "Heat"
+msgstr "Heizen"
+
+msgid "Heat to"
+msgstr "Heizen bis"
+
+msgid "Heat/Cool"
+msgstr "Heizen/Kühlen"
+
+msgid "Heating"
+msgstr "Heizt"
 
 msgid "Home"
 msgstr "Zuhause"
@@ -206,6 +263,9 @@ msgstr "Home Assistant meldet einen Fehler: {message} ({code})"
 msgid "Home Assistant sends notifications to this computer through the companion device."
 msgstr "Home Assistant sendet Benachrichtigungen über das Companion-Gerät an diesen Computer."
 
+msgid "Idle"
+msgstr "Untätig"
+
 msgid "Label (empty: use the name from Home Assistant)"
 msgstr "Bezeichnung (leer: Name aus Home Assistant)"
 
@@ -215,8 +275,8 @@ msgstr "Zuletzt geändert"
 msgid "Light"
 msgstr "Licht"
 
-msgid "Light or outlet"
-msgstr "Licht oder Steckdose"
+msgid "Light, switch, fan or climate"
+msgstr "Licht, Schalter, Ventilator oder Klima"
 
 msgid "Loading…"
 msgstr "Wird geladen …"
@@ -248,11 +308,17 @@ msgstr "Hauptmenü"
 msgid "Managed by your Nix configuration (programs.hassdash4linux.autostart)"
 msgstr "Wird von Ihrer Nix-Konfiguration verwaltet (programs.hassdash4linux.autostart)"
 
+msgid "Mode"
+msgstr "Modus"
+
 msgid "Move down"
 msgstr "Nach unten"
 
 msgid "Move up"
 msgstr "Nach oben"
+
+msgid "Neutral white"
+msgstr "Neutralweiß"
 
 msgid "No entries yet"
 msgstr "Noch keine Einträge"
@@ -302,8 +368,14 @@ msgstr "Öffnen"
 msgid "Open controls"
 msgstr "Steuerung öffnen"
 
+msgid "Open controls…"
+msgstr "Steuerung öffnen …"
+
 msgid "Orange"
 msgstr "Orange"
+
+msgid "Oscillate"
+msgstr "Schwenken"
 
 msgid "Paste a long-lived access token first."
 msgstr "Fügen Sie zuerst ein langlebiges Zugriffstoken ein."
@@ -319,6 +391,12 @@ msgstr "Ein/Aus"
 
 msgid "Preferences"
 msgstr "Einstellungen"
+
+msgid "Preheating"
+msgstr "Heizt vor"
+
+msgid "Preset"
+msgstr "Voreinstellung"
 
 msgid "Purple"
 msgstr "Lila"
@@ -389,6 +467,9 @@ msgstr "Serveradresse, z. B. homeassistant.local:8123"
 msgid "Settings"
 msgstr "Einstellungen"
 
+msgid "Show a submenu with quick controls instead of opening the window"
+msgstr "Ein Untermenü mit Schnellsteuerung zeigen, statt das Fenster zu öffnen"
+
 msgid "Show notifications from Home Assistant"
 msgstr "Benachrichtigungen von Home Assistant anzeigen"
 
@@ -401,6 +482,9 @@ msgstr "Das Tray-Symbol nach der Anmeldung automatisch anzeigen"
 msgid "Skip conditions"
 msgstr "Bedingungen überspringen"
 
+msgid "Speed"
+msgstr "Geschwindigkeit"
+
 msgid "Start on login"
 msgstr "Bei Anmeldung starten"
 
@@ -409,6 +493,12 @@ msgstr "Neu beginnen"
 
 msgid "Switch"
 msgstr "Schalter"
+
+msgid "Target temperature"
+msgstr "Zieltemperatur"
+
+msgid "Target: {temperature}"
+msgstr "Ziel: {temperature}"
 
 msgid "The address must not contain a user name, password, query or fragment."
 msgstr "Die Adresse darf keinen Benutzernamen, kein Passwort, keine Abfrage und kein Fragment enthalten."
@@ -518,6 +608,12 @@ msgstr "Nicht vertrauenswürdiges Zertifikat"
 
 msgid "Waiting for the login in your browser…"
 msgstr "Warten auf die Anmeldung im Browser …"
+
+msgid "Warm white"
+msgstr "Warmweiß"
+
+msgid "Warmer: {temperature}"
+msgstr "Wärmer: {temperature}"
 
 msgid "Wet"
 msgstr "Nass"

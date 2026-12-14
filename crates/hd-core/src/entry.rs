@@ -2,8 +2,9 @@
 //!
 //! Security note: the configuration never contains service names. The service
 //! that runs when an entry is clicked is derived from the entity's domain
-//! through [`action_service`]. A tampered configuration therefore cannot make
-//! hassdash4linux call arbitrary Home Assistant services.
+//! through [`action_service`]; device controls go through
+//! [`crate::control::service_call`]. A tampered configuration therefore cannot
+//! make hassdash4linux call arbitrary Home Assistant services.
 
 use serde::{Deserialize, Serialize};
 
@@ -18,7 +19,7 @@ pub const MAX_ENTITY_ID_LEN: usize = 255;
 pub enum EntryKind {
     /// Runs something when clicked (automation, scene, script, button).
     Action,
-    /// Opens a control window when clicked (light, switch/outlet).
+    /// Opens a control window when clicked (light, switch, fan, climate).
     Entity,
     /// Shows a value; cannot be clicked.
     Sensor,
@@ -31,7 +32,7 @@ impl EntryKind {
     pub fn allowed_domains(self) -> &'static [&'static str] {
         match self {
             EntryKind::Action => &["automation", "scene", "script", "button", "input_button"],
-            EntryKind::Entity => &["light", "switch"],
+            EntryKind::Entity => crate::control::CONTROL_DOMAINS,
             EntryKind::Sensor => &["sensor", "binary_sensor"],
             EntryKind::Separator => &[],
         }
@@ -52,6 +53,10 @@ pub struct Entry {
     /// button in Home Assistant). Defaults to `true`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub skip_condition: Option<bool>,
+    /// Devices only: show quick controls in a tray submenu instead of opening
+    /// the control window directly. Only `true` is stored.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tray_controls: Option<bool>,
 }
 
 impl Entry {
@@ -61,6 +66,7 @@ impl Entry {
             entity_id: entity_id.into(),
             label: None,
             skip_condition: None,
+            tray_controls: None,
         }
     }
 
@@ -76,9 +82,14 @@ impl Entry {
     /// Validate the entry. Returns a human-readable reason on failure.
     pub fn validate(&self) -> Result<(), String> {
         if self.kind == EntryKind::Separator {
-            if !self.entity_id.is_empty() || self.label.is_some() || self.skip_condition.is_some() {
+            if !self.entity_id.is_empty()
+                || self.label.is_some()
+                || self.skip_condition.is_some()
+                || self.tray_controls.is_some()
+            {
                 return Err(
-                    "a separator must not have an entity_id, label or skip_condition".into(),
+                    "a separator must not have an entity_id, label, skip_condition or tray_controls"
+                        .into(),
                 );
             }
             return Ok(());
@@ -109,7 +120,18 @@ impl Entry {
                 self.entity_id
             ));
         }
+        if self.tray_controls.is_some() && self.kind != EntryKind::Entity {
+            return Err(format!(
+                "tray_controls is only valid for devices ({:?})",
+                self.entity_id
+            ));
+        }
         Ok(())
+    }
+
+    /// Whether the entry shows quick controls in a tray submenu.
+    pub fn has_tray_controls(&self) -> bool {
+        self.kind == EntryKind::Entity && self.tray_controls == Some(true)
     }
 }
 
@@ -175,15 +197,6 @@ pub fn action_service(entry: &Entry) -> Option<ServiceCall> {
     })
 }
 
-/// Services the entity window may call, per domain.
-pub fn entity_service_allowed(domain: &str, service: &str) -> bool {
-    matches!(
-        (domain, service),
-        ("light", "turn_on" | "turn_off" | "toggle")
-            | ("switch", "turn_on" | "turn_off" | "toggle")
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -227,9 +240,25 @@ mod tests {
                 .is_err()
         );
         assert!(Entry::separator().validate().is_ok());
+        assert!(
+            Entry::new(EntryKind::Entity, "climate.living_room")
+                .validate()
+                .is_ok()
+        );
+        assert!(
+            Entry::new(EntryKind::Entity, "lock.door")
+                .validate()
+                .is_err()
+        );
         let mut e = Entry::new(EntryKind::Action, "scene.movie");
         e.skip_condition = Some(false);
         assert!(e.validate().is_err());
+        let mut e = Entry::new(EntryKind::Action, "scene.movie");
+        e.tray_controls = Some(true);
+        assert!(e.validate().is_err());
+        let mut e = Entry::new(EntryKind::Entity, "fan.ceiling");
+        e.tray_controls = Some(true);
+        assert!(e.validate().is_ok() && e.has_tray_controls());
     }
 
     #[test]
@@ -246,7 +275,5 @@ mod tests {
         let s = action_service(&Entry::new(EntryKind::Action, "input_button.bell")).unwrap();
         assert_eq!((s.domain, s.service), ("input_button", "press"));
         assert!(action_service(&Entry::new(EntryKind::Entity, "light.x")).is_none());
-        assert!(entity_service_allowed("light", "turn_on"));
-        assert!(!entity_service_allowed("lock", "unlock"));
     }
 }

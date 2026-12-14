@@ -31,7 +31,7 @@ impl PickerKind {
             PickerKind::Automation => tr("Add automation"),
             PickerKind::Scene => tr("Add scene"),
             PickerKind::Script => tr("Add script or button"),
-            PickerKind::Entity => tr("Add light or outlet"),
+            PickerKind::Entity => tr("Add device"),
             PickerKind::Sensor => tr("Add sensor value"),
         }
     }
@@ -41,7 +41,7 @@ impl PickerKind {
             PickerKind::Automation => &["automation"],
             PickerKind::Scene => &["scene"],
             PickerKind::Script => &["script", "button", "input_button"],
-            PickerKind::Entity => &["light", "switch"],
+            PickerKind::Entity => hd_core::control::CONTROL_DOMAINS,
             PickerKind::Sensor => &["sensor", "binary_sensor"],
         }
     }
@@ -361,13 +361,13 @@ fn build_items(
                 .unwrap_or_default();
             let detail = match kind {
                 PickerKind::Sensor => hd_ha::format::sensor_value(s, None),
-                PickerKind::Entity => {
-                    if s.domain() == "light" {
-                        tr("Light").to_owned()
-                    } else {
-                        tr("Switch").to_owned()
-                    }
+                PickerKind::Entity => match s.domain() {
+                    "light" => tr("Light"),
+                    "fan" => tr("Fan"),
+                    "climate" => tr("Climate"),
+                    _ => tr("Switch"),
                 }
+                .to_owned(),
                 PickerKind::Automation if s.state == "off" => tr("disabled").to_owned(),
                 _ => String::new(),
             };

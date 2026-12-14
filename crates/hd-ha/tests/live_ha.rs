@@ -10,8 +10,8 @@
 //! The test onboards the instance if needed (admin user `admin`), creates a
 //! non-admin user `tray`, and then exercises everything hassdash4linux does
 //! as that non-admin user: browser login with PKCE (the browser is simulated
-//! through the login flow API), WebSocket commands and subscriptions,
-//! mobile_app registration, push notifications and encrypted webhooks,
+//! through the login flow API), WebSocket commands and subscriptions, device
+//! controls (light, fan, climate) through the allowlist, mobile_app registration, push notifications and encrypted webhooks,
 //! long-lived tokens and token revocation.
 
 use std::time::Duration;
@@ -19,9 +19,10 @@ use std::time::Duration;
 use serde_json::json;
 use url::Url;
 
+use hd_core::control::{self, ClimateCaps, Command, FanCaps};
 use hd_ha::http::{Body, Http};
 use hd_ha::mobile_app::{self, DeviceInfo};
-use hd_ha::{Connector, Credentials, EntityCache, HaError, Session};
+use hd_ha::{Connector, Credentials, EntityCache, EntityState, HaError, Session};
 
 const ADMIN: (&str, &str) = ("admin", "admin-password-1");
 const TRAY: (&str, &str) = ("tray", "tray-password-1");
@@ -35,6 +36,34 @@ fn base() -> Option<Url> {
 
 fn join(b: &Url, p: &str) -> Url {
     hd_core::server::join(b, p)
+}
+
+/// Send `command` to an entity the way the windows and the tray do: through
+/// the allowlist, checked against the entity's current attributes.
+async fn control(session: &Session, cache: &EntityCache, id: &str, command: Command) {
+    let st = cache.get(id).expect("entity state");
+    let call = control::service_call(id, &command, &st.attributes)
+        .unwrap_or_else(|| panic!("{command:?} rejected for {id}"));
+    session
+        .call_service(call.domain, call.service, &call.entity_id, call.data)
+        .await
+        .unwrap_or_else(|e| panic!("{command:?} on {id}: {e}"));
+}
+
+/// Wait until the entity's state satisfies `done`.
+async fn wait_for(
+    what: &str,
+    sub: &mut hd_ha::Subscription,
+    cache: &mut EntityCache,
+    id: &str,
+    done: impl Fn(&EntityState) -> bool,
+) {
+    timeout(what, async {
+        while !cache.get(id).is_some_and(&done) {
+            cache.apply(&sub.next().await.expect("subscription ended"));
+        }
+    })
+    .await;
 }
 
 async fn timeout<T>(what: &str, f: impl std::future::Future<Output = T>) -> T {
@@ -224,6 +253,10 @@ async fn live() {
     // --- Commands available to non-admin users ----------------------------
     let config = session.get_config().await.unwrap();
     assert!(config.get("location_name").is_some());
+    assert!(
+        session.temperature_unit().await.is_some(),
+        "temperature unit"
+    );
     let states = session.get_states().await.unwrap();
     let light = states
         .iter()
@@ -286,12 +319,119 @@ async fn live() {
     drop(sub);
     eprintln!("✓ subscribe_entities + call_service ({light} at 40 %)");
 
-    // Services outside the allowlist are never called by the app, but a
-    // non-admin user can still call them: the allowlist matters.
-    assert!(!hd_core::entry::entity_service_allowed(
-        "homeassistant",
-        "restart"
-    ));
+    // --- Fan and climate controls ------------------------------------------
+    let fan = states
+        .iter()
+        .find(|s| s.domain() == "fan" && FanCaps::from_attrs(&s.attributes).speed)
+        .expect("a fan with speeds (demo integration)")
+        .entity_id
+        .clone();
+    let climate = states
+        .iter()
+        .find(|s| {
+            let caps = ClimateCaps::from_attrs(&s.attributes);
+            s.domain() == "climate" && caps.target && caps.hvac_modes.contains(&"heat")
+        })
+        .expect("a heating thermostat (demo integration)")
+        .entity_id
+        .clone();
+    let range = states
+        .iter()
+        .find(|s| {
+            s.domain() == "climate"
+                && ClimateCaps::from_attrs(&s.attributes).range
+                && s.attributes
+                    .get("target_temp_low")
+                    .is_some_and(|v| v.is_number())
+        })
+        .map(|s| s.entity_id.clone());
+    let ids: Vec<String> = [Some(fan.clone()), Some(climate.clone()), range.clone()]
+        .into_iter()
+        .flatten()
+        .collect();
+    let mut sub = session.subscribe_entities(&ids).await.unwrap();
+    let mut cache = EntityCache::new();
+    cache.apply(&timeout("initial device states", sub.next()).await.unwrap());
+
+    let step = FanCaps::from_attrs(&cache.get(&fan).unwrap().attributes).speed_step;
+    let speed = if step >= 10.0 {
+        (step * 2.0).round().min(100.0) as u8
+    } else {
+        40
+    };
+    control(&session, &cache, &fan, Command::FanSpeed(speed)).await;
+    wait_for("fan speed", &mut sub, &mut cache, &fan, |s| {
+        s.is_on() && hd_ha::format::fan_percent(s) == Some(speed)
+    })
+    .await;
+    control(&session, &cache, &fan, Command::Power(false)).await;
+    wait_for("fan off", &mut sub, &mut cache, &fan, |s| s.state == "off").await;
+    eprintln!("✓ fan controls ({fan} at {speed} %, then off)");
+
+    control(&session, &cache, &climate, Command::HvacMode("heat")).await;
+    wait_for("hvac mode", &mut sub, &mut cache, &climate, |s| {
+        s.state == "heat"
+    })
+    .await;
+    let st = cache.get(&climate).unwrap();
+    let caps = ClimateCaps::from_attrs(&st.attributes);
+    let old = st.attr_f64("temperature").unwrap_or(caps.min_temp);
+    let new = caps
+        .snap(if old + 1.0 <= caps.max_temp {
+            old + 1.0
+        } else {
+            old - 1.0
+        })
+        .unwrap();
+    control(&session, &cache, &climate, Command::Temperature(new)).await;
+    wait_for("target temperature", &mut sub, &mut cache, &climate, |s| {
+        s.attr_f64("temperature")
+            .is_some_and(|t| (t - new).abs() < 0.01)
+    })
+    .await;
+    eprintln!("✓ climate controls ({climate}: heat, target {new})");
+
+    if let Some(range) = range {
+        let st = cache.get(&range).unwrap();
+        let caps = ClimateCaps::from_attrs(&st.attributes);
+        let low = caps.snap(caps.min_temp + 2.0).unwrap();
+        let high = caps.snap(caps.max_temp - 2.0).unwrap();
+        control(
+            &session,
+            &cache,
+            &range,
+            Command::TemperatureRange { low, high },
+        )
+        .await;
+        wait_for("target range", &mut sub, &mut cache, &range, |s| {
+            s.attr_f64("target_temp_low")
+                .is_some_and(|t| (t - low).abs() < 0.01)
+                && s.attr_f64("target_temp_high")
+                    .is_some_and(|t| (t - high).abs() < 0.01)
+        })
+        .await;
+        eprintln!("✓ climate range ({range}: {low}–{high})");
+    }
+    drop(sub);
+
+    // A non-admin user can still call services outside the allowlist, so the
+    // allowlist matters: values outside the entity's limits and commands for
+    // other domains are refused before anything is sent.
+    let attrs = &cache.get(&climate).unwrap().attributes;
+    assert!(
+        control::service_call(
+            &climate,
+            &Command::HvacMode("cool"),
+            &serde_json::Map::new()
+        )
+        .is_none()
+    );
+    assert!(control::service_call(&climate, &Command::Power(true), attrs).is_none());
+    assert!(control::service_call("lock.front_door", &Command::Power(false), attrs).is_none());
+    assert!(
+        control::service_call(&climate, &Command::Temperature(1000.0), attrs)
+            .is_some_and(|c| c.data["temperature"].as_f64() <= Some(caps.max_temp))
+    );
 
     // --- Companion registration -------------------------------------------
     let info = DeviceInfo::collect(DEVICE_ID, "hd test device");
