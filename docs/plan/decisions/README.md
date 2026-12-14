@@ -6,6 +6,7 @@ To add a decision, copy [_template.md](_template.md) to `D-<id>-<slug>.md` and a
 Accepted decisions are never edited; a new decision supersedes them.
 
 
+- [D-091c](D-091c-run-ci-through-the-nix-flake-on-github-actions.md) Run CI through the Nix flake on GitHub Actions
 - [D-1gli](D-1gli-use-gtk4-and-libadwaita-for-windows.md) Use GTK4 and libadwaita for the windows
 - [D-33wz](D-33wz-keep-the-daemon-d-bus-api-minimal.md) Keep the daemon's D-Bus API to three methods without arguments
 - [D-54ub](D-54ub-derive-tray-actions-from-the-entity-domain.md) Derive tray actions from the entity domain, never from the config
@@ -22,6 +23,7 @@ Accepted decisions are never edited; a new decision supersedes them.
 - [D-ulz6](D-ulz6-keep-secrets-in-the-keyring-keyed-by-server-url.md) Keep secrets in the keyring, keyed by server URL
 - [D-x8su](D-x8su-compile-po-translations-into-the-binary.md) Compile .po translations into the binary
 - [D-xl7h](D-xl7h-split-tray-daemon-and-on-demand-ui.md) Split a GTK-free tray daemon from an on-demand UI process
+- [D-xqu7](D-xqu7-publish-appimage-releases-as-drafts-with-changelog-notes.md) Publish AppImage releases as drafts with the changelog as notes
 - [D-y8sf](D-y8sf-trust-system-roots-or-an-explicit-certificate-pin.md) Trust system roots or an explicit certificate pin, nothing else
 - [D-ykih](D-ykih-use-the-websocket-api-with-subscribe-entities.md) Use the WebSocket API with subscribe_entities for live state
 - [D-zmkl](D-zmkl-use-ksni-for-the-tray-icon.md) Use ksni for the tray icon and menu

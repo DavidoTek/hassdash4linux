@@ -1,0 +1,91 @@
+# Checks for every pull request and every push to main (F-jsr5, D-091c).
+# Third-party actions are pinned by commit SHA; the version is in the comment.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  lint-test:
+    name: fmt, clippy, test, deny
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        # Same toolchain and GTK headers as `nix develop` locally.
+        shell: nix develop --command bash -euo pipefail {0}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+      - uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
+        with:
+          primary-key: lint-${{ runner.os }}-${{ hashFiles('flake.lock', 'Cargo.lock', 'nix/**') }}
+          restore-prefixes-first-match: lint-${{ runner.os }}-
+          paths: |
+            ~/.cargo/registry
+            target
+          gc-max-store-size-linux: 4G
+          save: ${{ github.event_name == 'push' }}
+      - name: Load the dev shell
+        run: cargo --version
+      - name: Formatting
+        run: cargo fmt --all --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Tests
+        run: cargo test --workspace --locked
+      - name: cargo deny
+        run: cargo deny --locked check
+      - name: Daemon does not depend on GTK
+        run: |
+          if cargo tree -p hd-daemon --locked | grep -i gtk; then
+            echo "::error::hd-daemon must not depend on GTK/glib"
+            exit 1
+          fi
+      - name: Flatpak cargo sources match Cargo.lock
+        run: |
+          build-aux/flatpak/gen-cargo-sources.py
+          git diff --exit-code -- build-aux/flatpak/cargo-sources.json \
+            || { echo "::error::run build-aux/flatpak/gen-cargo-sources.py"; exit 1; }
+      - name: Desktop file and metainfo
+        run: |
+          desktop-file-validate data/net.davidotek.hassdash4linux.desktop
+          appstreamcli validate --no-net data/net.davidotek.hassdash4linux.metainfo.xml
+
+  flake-check:
+    name: nix flake check
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Enable KVM for the NixOS VM test
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+        with:
+          extra_nix_config: |
+            system-features = nixos-test benchmark big-parallel kvm
+      - uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
+        with:
+          primary-key: flake-${{ runner.os }}-${{ hashFiles('flake.lock', 'Cargo.lock', 'nix/**') }}
+          restore-prefixes-first-match: flake-${{ runner.os }}-
+          gc-max-store-size-linux: 6G
+          save: ${{ github.event_name == 'push' }}
+      - run: nix flake check -L

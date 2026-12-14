@@ -91,7 +91,7 @@ Confidentiality: the webhook ID lets anyone fire events and update the registrat
 ### Vulnerable or malicious dependencies
 
 - Risk: a compromised or vulnerable crate in a credential-handling app.
-- Mitigation: `Cargo.lock` committed, `cargo deny check` for advisories, licenses and sources (`deny.toml`), `#![forbid(unsafe_code)]` in every crate, few dependencies; CI enforcement planned (F-jsr5).
+- Mitigation: `Cargo.lock` committed, `cargo deny check` for advisories, licenses and sources (`deny.toml`), `#![forbid(unsafe_code)]` in every crate, few dependencies; CI runs `cargo deny check` on every pull request and push to `main` (F-jsr5, D-091c).
 
 ### Webhook credential leak
 

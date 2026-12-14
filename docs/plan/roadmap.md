@@ -65,6 +65,7 @@ Exit criteria:
 Features:
 
 1. F-jsr5 CI on pull requests
+1. F-u7rs AppImage releases from tags
 1. F-d5p4 Flathub submission
 
 ## domains: More entity domains
