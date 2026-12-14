@@ -97,6 +97,15 @@ Full list: [docs/plan/coding-standards.md](docs/plan/coding-standards.md). The o
 - `CHANGELOG.md` has an `[Unreleased]` entry for user-visible changes, citing the feature ID.
 - No document contradicts the code.
 
+## Releases
+
+1. Bump `workspace.package.version` in `Cargo.toml` (then `cargo build` to update `Cargo.lock`, and run `build-aux/flatpak/gen-cargo-sources.py`).
+1. In `CHANGELOG.md`, add a `## [X.Y.Z] - YYYY-MM-DD` header below `## [Unreleased]`, so the unreleased entries become that version's section.
+1. Add a `<release version="X.Y.Z" date="YYYY-MM-DD">` entry to `data/net.davidotek.hassdash4linux.metainfo.xml`.
+1. Check with `build-aux/release-check.sh vX.Y.Z`, which prints the release notes; commit to `main` (through a pull request).
+1. Tag and push: `git tag -a vX.Y.Z -m "hassdash4linux X.Y.Z" && git push origin vX.Y.Z`.
+1. `.github/workflows/release.yml` builds the x86_64 and aarch64 AppImages and creates a **draft** GitHub release with the changelog section as notes (F-u7rs, D-xqu7); review it and publish it by hand.
+
 ## When to ask a human
 
 Stop and ask, with options and a recommendation, when:

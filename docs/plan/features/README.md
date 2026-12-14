@@ -22,6 +22,7 @@ To add a feature, copy [_template.md](_template.md) to `F-<id>-<slug>.md` and ad
 - [F-omor](F-omor-connection-status-and-recovery.md) Connection status and recovery: The tray shows the connection state and recovers from network loss, suspend and expired logins.
 - [F-t8ut](F-t8ut-desktop-notifications-from-home-assistant.md) Desktop notifications from Home Assistant: Notifications sent to `notify.mobile_app_<device>` appear on the desktop, with action buttons and links.
 - [F-u54q](F-u54q-climate-control-window.md) Climate control window: A climate entry opens a window with the current temperature, HVAC mode and target temperature or range.
+- [F-u7rs](F-u7rs-appimage-releases-from-tags.md) AppImage releases from tags: Pushing a version tag builds the x86_64 and aarch64 AppImages and prepares a draft GitHub release with the changelog as notes.
 - [F-uu6k](F-uu6k-tray-quick-control-submenus.md) Tray quick-control submenus: Device entries can show a submenu with quick controls instead of opening the window.
 - [F-yde4](F-yde4-sensor-values-in-the-tray-menu.md) Sensor values in the tray menu: The tray menu shows live values of chosen sensors and binary sensors.
 - [F-zswo](F-zswo-run-actions-from-the-tray.md) Run actions from the tray: One click in the tray menu triggers an automation, scene, script or button.

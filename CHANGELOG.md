@@ -11,6 +11,7 @@ Add entries under `[Unreleased]` in the matching subsection (Added, Changed, Dep
 - Fan control window with power, speed, preset and oscillation (F-36h9).
 - Climate control window with HVAC mode and target temperature or range (F-u54q).
 - Optional quick controls in the tray menu for lights, switches, fans and thermostats (F-uu6k).
+- AppImages for x86_64 and aarch64 are attached to every GitHub release (F-u7rs).
 
 ### Fixed
 

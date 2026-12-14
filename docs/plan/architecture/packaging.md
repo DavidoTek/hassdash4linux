@@ -29,5 +29,6 @@ Commands are in `AGENTS.md`; autostart per install type is F-2f9r.
 
 ## Releases
 
-- Bump `workspace.package.version` in `Cargo.toml`, add a `<release>` entry to `data/net.davidotek.hassdash4linux.metainfo.xml`, and move the `[Unreleased]` entries of `CHANGELOG.md` into a version section.
-- AppImage and Flatpak have only been tested on x86_64 with GNOME so far (roadmap `hardening`).
+- Release steps are in `AGENTS.md` (section Releases).
+- Push a tag `vX.Y.Z`: `.github/workflows/release.yml` checks the versions with `build-aux/release-check.sh`, builds the x86_64 and aarch64 AppImages and creates a draft GitHub release with the changelog section as notes (F-u7rs, D-xqu7); review and publish it by hand.
+- AppImage and Flatpak have only been tested on x86_64 with GNOME so far; the aarch64 AppImage is built but untested (roadmap `hardening`).

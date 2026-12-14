@@ -18,7 +18,7 @@ with StatusNotifierItem support).
 
 | Channel | How |
 |---|---|
-| **AppImage** | Download `hassdash4linux-<version>-x86_64.AppImage`, make it executable, run it. Needs FUSE 3 (`fuse3` package) and unprivileged user namespaces; without FUSE, run it with `APPIMAGE_EXTRACT_AND_RUN=1`. |
+| **AppImage** | Download `hassdash4linux-<version>-<arch>.AppImage` (x86_64 or aarch64) from [Releases](https://github.com/DavidoTek/hassdash4linux/releases), make it executable, run it. Needs FUSE 3 (`fuse3` package) and unprivileged user namespaces; without FUSE, run it with `APPIMAGE_EXTRACT_AND_RUN=1`. |
 | **Flatpak** | See [Building the Flatpak](#building-the-flatpak). |
 | **NixOS / home-manager** | Use the flake (below). |
 

@@ -1,0 +1,90 @@
+# Builds the AppImages for a version tag and creates a draft GitHub release
+# with the CHANGELOG.md section as notes (F-u7rs, D-xqu7).
+# Release builds start from an empty Nix store: no caches are restored.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Tag matches Cargo.toml, metainfo and CHANGELOG.md
+        env:
+          TAG: ${{ github.ref_name }}
+        run: build-aux/release-check.sh "$TAG" > /dev/null
+
+  appimage:
+    needs: check
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: x86_64
+          - runner: ubuntu-24.04-arm
+            arch: aarch64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+      - name: Build the AppImage
+        run: nix build .#appimage -L
+      - name: Collect the AppImage and its checksum
+        env:
+          TAG: ${{ github.ref_name }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          name="hassdash4linux-${TAG#v}-${ARCH}.AppImage"
+          mkdir dist
+          cp -L result "dist/$name"
+          chmod 0755 "dist/$name"
+          (cd dist && sha256sum "$name" > "$name.sha256")
+          cat "dist/$name.sha256"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: appimage-${{ matrix.arch }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    needs: appimage
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: appimage-*
+          path: dist
+          merge-multiple: true
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          build-aux/release-check.sh "$TAG" > notes.md
+          (cd dist && cat ./*.sha256 > SHA256SUMS && rm ./*.sha256 && cat SHA256SUMS)
+          gh release create "$TAG" dist/* \
+            --draft \
+            --verify-tag \
+            --title "hassdash4linux ${TAG#v}" \
+            --notes-file notes.md
