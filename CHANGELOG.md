@@ -6,6 +6,8 @@ Add entries under `[Unreleased]` in the matching subsection (Added, Changed, Dep
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-14
+
 ### Added
 
 - Fan control window with power, speed, preset and oscillation (F-36h9).
