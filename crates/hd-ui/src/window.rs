@@ -105,6 +105,8 @@ pub fn show_root(ui: &Rc<Ui>) {
 pub fn toast(ui: &Rc<Ui>, msg: &str) {
     if let Some(mw) = ui.window.borrow().as_ref() {
         let t = adw::Toast::new(msg);
+        // Messages may contain text from Home Assistant: never markup.
+        t.set_use_markup(false);
         t.set_timeout(4);
         mw.toasts.add_toast(t);
     }
